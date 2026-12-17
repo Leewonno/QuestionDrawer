@@ -34,12 +34,50 @@ describe('getConversationId', () => {
     expect(getConversationId('https://gemini.google.com/app/abc-123')).toBe('abc-123');
   });
 
+  it('reads the id from a gemini url under a multi-account /u/<n> prefix', () => {
+    expect(getConversationId('https://gemini.google.com/u/1/app/abc-123')).toBe('abc-123');
+  });
+
+  it('reads the id from a gemini gem conversation url', () => {
+    expect(getConversationId('https://gemini.google.com/gem/coding-partner/abc-123')).toBe(
+      'abc-123',
+    );
+    expect(getConversationId('https://gemini.google.com/u/2/gem/coding-partner/abc-123')).toBe(
+      'abc-123',
+    );
+  });
+
+  it('returns null on the gemini new-chat and gem landing pages', () => {
+    expect(getConversationId('https://gemini.google.com/app')).toBeNull();
+    expect(getConversationId('https://gemini.google.com/u/1/app')).toBeNull();
+    expect(getConversationId('https://gemini.google.com/gem/coding-partner')).toBeNull();
+  });
+
   it('reads the id from a deepseek conversation url', () => {
     expect(getConversationId('https://chat.deepseek.com/a/chat/s/abc-123')).toBe('abc-123');
   });
 
   it('reads the id from a grok conversation url, ignoring the rid query', () => {
     expect(getConversationId('https://grok.com/c/abc-123?rid=xyz')).toBe('abc-123');
+  });
+
+  it('reads the id from a kimi.ai conversation url, ignoring the query', () => {
+    expect(
+      getConversationId(
+        'https://www.kimi.ai/chat/1a282b58-7482-80ab-8000-094f92cdbfa0?chat_enter_method=home',
+      ),
+    ).toBe('1a282b58-7482-80ab-8000-094f92cdbfa0');
+  });
+
+  it('reads the id from a grok /bot/<id> conversation url', () => {
+    expect(getConversationId('https://grok.com/bot/b8ebeb58-cdd2-466e-aedc-217cdce7bac1')).toBe(
+      'b8ebeb58-cdd2-466e-aedc-217cdce7bac1',
+    );
+  });
+
+  it('returns null on the bare grok /bot path', () => {
+    expect(getConversationId('https://grok.com/bot')).toBeNull();
+    expect(getConversationId('https://grok.com/bot/')).toBeNull();
   });
 
   it('ignores query strings and hashes', () => {
