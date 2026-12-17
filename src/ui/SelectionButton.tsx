@@ -1,5 +1,26 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "./useI18n";
+import { logger } from "@/src/lib/logger";
+
+// Space kept free past the button's anchor so it never renders off screen:
+// roughly its rendered size plus a margin.
+const EDGE_PX = 8;
+const BUTTON_ROOM_X = 120;
+const BUTTON_ROOM_Y = 40;
+
+// "p < div.markdown < article[data-turn] < main" — enough of the ancestor
+// chain to spot which container a site renamed.
+function describeAncestors(node: Node | null): string {
+  const parts: string[] = [];
+  let el = node instanceof Element ? node : (node?.parentElement ?? null);
+  while (el && el !== document.body && parts.length < 8) {
+    const classes = [...el.classList].slice(0, 2).map((c) => `.${c}`);
+    const id = el.id ? `#${el.id}` : "";
+    parts.push(`${el.tagName.toLowerCase()}${id}${classes.join("")}`);
+    el = el.parentElement;
+  }
+  return parts.join(" < ");
+}
 
 interface Props {
   onCapture: (text: string) => void;
@@ -17,7 +38,7 @@ export function SelectionButton({ onCapture, isWithinChat }: Props) {
   const { t } = useI18n();
 
   useEffect(() => {
-    const update = () => {
+    const update = (event: Event) => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() ?? "";
       if (!sel || sel.rangeCount === 0 || text === "") {
@@ -39,6 +60,15 @@ export function SelectionButton({ onCapture, isWithinChat }: Props) {
         !isWithinChat(range.commonAncestorContainer) &&
         !isWithinChat(sel.anchorNode)
       ) {
+        // Once per drag (not on every selectionchange): when a site redesign
+        // breaks the adapter's selectors, this is the line that shows which
+        // elements the selection actually landed in.
+        if (event.type === "mouseup") {
+          logger.info(
+            "selection is outside the chat area, capture button hidden:",
+            describeAncestors(sel.anchorNode),
+          );
+        }
         setPos(null);
         return;
       }
@@ -49,7 +79,18 @@ export function SelectionButton({ onCapture, isWithinChat }: Props) {
         typeof range.getBoundingClientRect === "function"
           ? range.getBoundingClientRect()
           : { right: 0, bottom: 0 };
-      setPos({ text, x: rect.right, y: rect.bottom });
+      // A drag that runs past the end of a message extends the selection
+      // through everything below it, so the range's bottom can sit beyond the
+      // viewport — keep the button on screen.
+      const x = Math.max(
+        EDGE_PX,
+        Math.min(rect.right, window.innerWidth - BUTTON_ROOM_X),
+      );
+      const y = Math.max(
+        EDGE_PX,
+        Math.min(rect.bottom + 4, window.innerHeight - BUTTON_ROOM_Y),
+      );
+      setPos({ text, x, y });
     };
     document.addEventListener("mouseup", update);
     document.addEventListener("selectionchange", update);
@@ -72,7 +113,7 @@ export function SelectionButton({ onCapture, isWithinChat }: Props) {
       style={{
         position: "fixed",
         left: pos.x,
-        top: pos.y + 4,
+        top: pos.y,
         zIndex: 2147483647,
       }}
       className="rounded-full bg-qd-accent px-2.5 py-1 text-xs text-white shadow-md"

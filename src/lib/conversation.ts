@@ -1,8 +1,13 @@
 // Conversation id lives in the URL path, so it survives reloads and works in
 // any tab: claude.ai/chat/<id>, claude.ai/code/session_<id> (Claude Code on the
-// web), chatgpt.com/c/<id>, chatgpt.com/g/<gizmo>/c/<id>, kimi.com/chat/<id>,
+// web), chatgpt.com/c/<id>, chatgpt.com/g/<gizmo>/c/<id>, kimi.ai/chat/<id>,
 // gemini.google.com/app/<id>, deepseek.com/a/chat/s/<id>, grok.com/c/<id>
 // (shares the /c/<id> shape with chatgpt).
+// Gemini prefixes every path with /u/<n> when the browser is signed into more
+// than one Google account, and a Gem chat lives at /gem/<gemId>/<id> — without
+// those, the whole UI (drawer and capture button) stays unmounted there.
+// Grok moved its chats from /c/<id> to /bot/<id> (seen 2026-12); /c/<id> is
+// kept for older links.
 // Matched by path shape only — the host is already narrowed by the content
 // script's match patterns. The Claude Code pattern keeps the session_ prefix so
 // other /code/* pages (the landing page, settings) stay id-less.
@@ -10,8 +15,10 @@ const PATTERNS = [
   /^\/chat\/([^/?#]+)/,
   /^\/code\/(session_[^/?#]+)/,
   /(?:^|\/)c\/([^/?#]+)/,
-  /^\/app\/([^/?#]+)/,
+  /^(?:\/u\/\d+)?\/app\/([^/?#]+)/,
+  /^(?:\/u\/\d+)?\/gem\/[^/?#]+\/([^/?#]+)/,
   /^\/a\/chat\/s\/([^/?#]+)/,
+  /^\/bot\/([^/?#]+)/,
 ];
 
 export const POLL_MS = 400;

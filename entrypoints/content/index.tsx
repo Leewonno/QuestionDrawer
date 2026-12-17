@@ -12,6 +12,7 @@ export default defineContentScript({
     "*://claude.ai/*",
     "*://chatgpt.com/*",
     "*://*.kimi.com/*",
+    "*://*.kimi.ai/*",
     "*://gemini.google.com/*",
     "*://*.deepseek.com/*",
     "*://grok.com/*",

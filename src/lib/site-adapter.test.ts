@@ -11,6 +11,11 @@ describe('getActiveAdapter', () => {
   it('selects kimi adapter on www.kimi.com', () => {
     expect(getActiveAdapter('www.kimi.com')?.id).toBe('kimi');
   });
+
+  it('selects kimi adapter on www.kimi.ai, where kimi moved', () => {
+    expect(getActiveAdapter('www.kimi.ai')?.id).toBe('kimi');
+    expect(getActiveAdapter('kimi.ai')?.id).toBe('kimi');
+  });
   it('selects gemini adapter on gemini.google.com', () => {
     expect(getActiveAdapter('gemini.google.com')?.id).toBe('gemini');
   });
@@ -26,6 +31,41 @@ describe('getActiveAdapter', () => {
 });
 
 describe('insertPrompt', () => {
+  it('skips a hidden clone textarea and writes into the visible composer', () => {
+    document.body.innerHTML =
+      '<textarea id="clone" aria-hidden="true" readonly tabindex="-1"></textarea>' +
+      '<textarea id="composer"></textarea>';
+    const clone = document.getElementById('clone') as HTMLTextAreaElement;
+    const composer = document.getElementById('composer') as HTMLTextAreaElement;
+    // jsdom has no layout; give only the real composer a box.
+    const rect = { length: 1 } as unknown as DOMRectList;
+    composer.getClientRects = () => rect;
+
+    expect(getActiveAdapter('grok.com')!.insertPrompt('hello')).toBe(true);
+    expect(composer.value).toBe('hello');
+    expect(clone.value).toBe('');
+  });
+
+  it('writes into the grok tiptap editor, not the hidden textarea before it', () => {
+    // Shape captured from the live page (2026-12).
+    document.body.innerHTML =
+      '<textarea id="hidden" aria-hidden="true"></textarea>' +
+      '<div id="composer" class="tiptap ProseMirror" contenteditable="true" role="textbox"></div>';
+    const adapter = getActiveAdapter('grok.com')!;
+    expect(adapter.getInputBox()?.id).toBe('composer');
+    expect(adapter.insertPrompt('hello')).toBe(true);
+    expect(document.getElementById('composer')!.textContent).toBe('hello');
+    expect((document.getElementById('hidden') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('reports failure when the text does not stick, so the caller can copy instead', () => {
+    document.body.innerHTML = '<textarea id="composer"></textarea>';
+    const composer = document.getElementById('composer') as HTMLTextAreaElement;
+    // A controlled input that rejects programmatic writes.
+    Object.defineProperty(composer, 'value', { get: () => '', set: () => {} });
+    expect(getActiveAdapter('grok.com')!.insertPrompt('hello')).toBe(false);
+  });
+
   beforeEach(() => {
     document.body.innerHTML = '';
   });
@@ -128,6 +168,54 @@ describe('isWithinChat', () => {
     expect(getActiveAdapter('chatgpt.com')!.isWithinChat(document.getElementById('side'))).toBe(false);
   });
 
+  it('matches gemini text inside the chat history even when the message tags change', () => {
+    document.body.innerHTML =
+      '<div id="chat-history"><div class="conversation-container">' +
+      '<renamed-response><p id="a">hi</p></renamed-response></div></div>' +
+      '<input-container><div contenteditable="true" id="composer">draft</div></input-container>';
+    const adapter = getActiveAdapter('gemini.google.com')!;
+    expect(adapter.isWithinChat(document.getElementById('a')!.firstChild)).toBe(true);
+    expect(adapter.isWithinChat(document.getElementById('composer')!.firstChild)).toBe(false);
+  });
+
+  it('matches the signed-in gemini ui, which has only atomic classes and <article> turns', () => {
+    // Shape captured from the live signed-in page (2026-12), classes trimmed.
+    document.body.innerHTML =
+      '<div class="base-ui-disable-scrollbar x9f619"><div class="x9f619">' +
+      '<article class="x9f619 xeuugli"><div class="x9f619"><div id="690291b351637eca" class="x9f619">' +
+      '<div class="x9f619"><section class="x9f619"><div class="x9f619"><div class="x9f619">' +
+      '<p class="x9f619"><span id="a" class="x1ghz6dp">answer</span></p>' +
+      '</div></div></section></div></div></div></article></div></div>' +
+      '<div class="x9f619"><div contenteditable="true" id="composer">draft</div></div>';
+    const adapter = getActiveAdapter('gemini.google.com')!;
+    expect(adapter.isWithinChat(document.getElementById('a')!.firstChild)).toBe(true);
+    expect(adapter.isWithinChat(document.getElementById('composer')!.firstChild)).toBe(false);
+  });
+
+  it('rejects the gemini side nav even though <main> wraps it', () => {
+    document.body.innerHTML =
+      '<main><bard-sidenav><span id="nav">recent chat</span></bard-sidenav>' +
+      '<div id="chat-history"><p>hi</p></div></main>';
+    const adapter = getActiveAdapter('gemini.google.com')!;
+    expect(adapter.isWithinChat(document.getElementById('nav')!.firstChild)).toBe(false);
+  });
+
+  it.each(['chatgpt.com', 'www.kimi.com', 'chat.deepseek.com', 'grok.com'])(
+    'falls back to <main> on %s but never the composer or nav',
+    (host) => {
+      document.body.innerHTML =
+        '<nav><a id="nav">old chat</a></nav>' +
+        '<main><article><div class="renamed"><p id="a">hi</p></div></article>' +
+        '<form><div contenteditable="true" id="composer">draft</div></form>' +
+        '<button id="btn">copy</button></main>';
+      const adapter = getActiveAdapter(host)!;
+      expect(adapter.isWithinChat(document.getElementById('a')!.firstChild)).toBe(true);
+      expect(adapter.isWithinChat(document.getElementById('composer')!.firstChild)).toBe(false);
+      expect(adapter.isWithinChat(document.getElementById('nav')!.firstChild)).toBe(false);
+      expect(adapter.isWithinChat(document.getElementById('btn')!.firstChild)).toBe(false);
+    },
+  );
+
   it('rejects a null node', () => {
     expect(getActiveAdapter('claude.ai')!.isWithinChat(null)).toBe(false);
   });
@@ -144,6 +232,7 @@ describe('getActiveAdapter host matching', () => {
 
   it('rejects a spoofed host that merely ends with kimi.com', () => {
     expect(getActiveAdapter('evilkimi.com')).toBeNull();
+    expect(getActiveAdapter('evilkimi.ai')).toBeNull();
   });
 
   it('does not match other google.com subdomains', () => {
